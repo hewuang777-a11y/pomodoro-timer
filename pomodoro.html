@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🍅 番茄钟 - Pomodoro Timer</title>
+<style>
+  :root {
+    --focus: #d05050;
+    --focus-light: #f0d0d0;
+    --focus-glow: rgba(208, 80, 80, 0.18);
+    --short-break: #5a9e7a;
+    --short-break-light: #e4f0e8;
+    --short-break-glow: rgba(90, 158, 122, 0.18);
+    --long-break: #6a8eab;
+    --long-break-light: #e4ecf4;
+    --long-break-glow: rgba(106, 142, 171, 0.18);
+    --bg: #f0f0f0;
+    --card-bg: #ffffff;
+    --text: #101010;
+    --text-secondary: #707070;
+    --ring-bg: #e8e0e0;
+    --button-bg: #f0e8e8;
+    --button-hover: #e8d8d8;
+    --shadow: 0 8px 32px rgba(0, 0, 0, 0.08);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', sans-serif;
+    background: var(--bg);
+    background-image:
+      radial-gradient(ellipse at 50% 0%, rgba(208, 80, 80, 0.06) 0%, transparent 50%),
+      radial-gradient(ellipse at 50% 100%, rgba(106, 142, 171, 0.04) 0%, transparent 50%);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    color: var(--text);
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .app {
+    background: var(--card-bg);
+    border-radius: 24px;
+    padding: 48px 40px 40px;
+    box-shadow: var(--shadow), 0 0 0 1px rgba(0, 0, 0, 0.04);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 28px;
+    max-width: 420px;
+    width: 90%;
+    transition: box-shadow 0.5s ease;
+  }
+
+  .app.focus-mode   { box-shadow: var(--shadow), 0 0 80px var(--focus-glow), 0 0 0 1px rgba(208, 80, 80, 0.12); }
+  .app.break-mode   { box-shadow: var(--shadow), 0 0 80px var(--short-break-glow), 0 0 0 1px rgba(90, 158, 122, 0.12); }
+  .app.long-break-mode { box-shadow: var(--shadow), 0 0 80px var(--long-break-glow), 0 0 0 1px rgba(106, 142, 171, 0.12); }
+
+  .title {
+    font-size: 1.6rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--text);
+  }
+
+  .timer-container {
+    position: relative;
+    width: 280px;
+    height: 280px;
+  }
+
+  .ring-svg {
+    transform: rotate(-90deg);
+    width: 100%;
+    height: 100%;
+  }
+
+  .ring-bg {
+    fill: none;
+    stroke: var(--ring-bg);
+    stroke-width: 10;
+  }
+
+  .ring-progress {
+    fill: none;
+    stroke: var(--focus);
+    stroke-width: 10;
+    stroke-linecap: round;
+    transition: stroke 0.4s ease, stroke-dashoffset 0.95s linear;
+  }
+
+  .ring-progress.break { stroke: var(--short-break); }
+  .ring-progress.long-break { stroke: var(--long-break); }
+
+  .timer-display {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    text-align: center;
+  }
+
+  .time {
+    font-size: 4.2rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    font-family: 'SF Mono', 'Cascadia Code', 'Consolas', 'Microsoft YaHei', monospace;
+    letter-spacing: 0.02em;
+    line-height: 1;
+    color: var(--text);
+  }
+
+  .time.paused { color: var(--text-secondary); }
+
+  .session-label {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--focus);
+    margin-top: 6px;
+    letter-spacing: 0.06em;
+    transition: color 0.4s ease;
+  }
+
+  .session-label.break { color: var(--short-break); }
+  .session-label.long-break { color: var(--long-break); }
+
+  .controls {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+  }
+
+  button {
+    border: none;
+    cursor: pointer;
+    font-family: inherit;
+    font-weight: 600;
+    font-size: 0.95rem;
+    border-radius: 12px;
+    padding: 12px 24px;
+    transition: all 0.2s ease;
+    outline: none;
+    letter-spacing: 0.03em;
+  }
+
+  button:active { transform: scale(0.96); }
+
+  .btn-primary {
+    background: var(--focus);
+    color: #fff;
+    min-width: 120px;
+    box-shadow: 0 4px 16px var(--focus-glow);
+    font-size: 1.05rem;
+    padding: 14px 32px;
+  }
+
+  .btn-primary:hover  { background: #b84545; transform: translateY(-1px); box-shadow: 0 6px 20px var(--focus-glow); }
+  .btn-primary:active { transform: scale(0.96); }
+
+  .btn-primary.break { background: var(--short-break); box-shadow: 0 4px 16px var(--short-break-glow); }
+  .btn-primary.break:hover { background: #4d8a6a; box-shadow: 0 6px 20px var(--short-break-glow); }
+
+  .btn-primary.long-break { background: var(--long-break); box-shadow: 0 4px 16px var(--long-break-glow); }
+  .btn-primary.long-break:hover { background: #5a7d9a; box-shadow: 0 6px 20px var(--long-break-glow); }
+
+  .btn-secondary {
+    background: var(--button-bg);
+    color: var(--text);
+  }
+
+  .btn-secondary:hover { background: var(--button-hover); }
+
+  .btn-icon {
+    width: 44px; height: 44px;
+    padding: 0;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.2rem;
+    background: var(--button-bg);
+    color: var(--text-secondary);
+  }
+
+  .btn-icon:hover { background: var(--button-hover); color: var(--text); }
+
+  .session-counter {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: var(--ring-bg);
+    transition: all 0.3s ease;
+  }
+
+  .dot.completed { background: var(--focus); box-shadow: 0 0 8px var(--focus-glow); }
+
+  .tip {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    opacity: 0.7;
+    letter-spacing: 0.02em;
+  }
+
+  /* Notification permission banner */
+  .notif-banner {
+    background: rgba(208, 80, 80, 0.08);
+    border: 1px solid rgba(208, 80, 80, 0.2);
+    border-radius: 10px;
+    padding: 10px 16px;
+    font-size: 0.82rem;
+    color: #b84545;
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.3s ease;
+    display: none;
+  }
+  .notif-banner:hover { background: rgba(208, 80, 80, 0.14); }
+
+  /* Responsive */
+  @media (max-width: 480px) {
+    .app { padding: 32px 20px 28px; gap: 20px; }
+    .timer-container { width: 220px; height: 220px; }
+    .time { font-size: 3.2rem; }
+    .btn-primary { min-width: 100px; padding: 12px 24px; font-size: 0.95rem; }
+  }
+</style>
+</head>
+<body>
+
+<div class="app" id="app">
+  <div class="title">🍅 番茄钟</div>
+
+  <div class="timer-container">
+    <svg class="ring-svg" viewBox="0 0 200 200">
+      <circle class="ring-bg" cx="100" cy="100" r="92"/>
+      <circle class="ring-progress" id="ring" cx="100" cy="100" r="92"/>
+    </svg>
+    <div class="timer-display">
+      <div class="time" id="time">25:00</div>
+      <div class="session-label" id="label">专注</div>
+    </div>
+  </div>
+
+  <div class="notif-banner" id="notifBanner">
+    🔔 点击此处开启桌面通知，获得更好的番茄钟体验
+  </div>
+
+  <div class="controls">
+    <button class="btn-icon" id="btnSkip" title="跳过 (S)">⏭</button>
+    <button class="btn-primary" id="btnMain">开始</button>
+    <button class="btn-icon" id="btnReset" title="重置 (R)">↺</button>
+  </div>
+
+  <div class="session-counter" id="sessionDots">
+    <div class="dot"></div>
+    <div class="dot"></div>
+    <div class="dot"></div>
+    <div class="dot"></div>
+  </div>
+
+  <div class="tip">空格键 开始/暂停 · R 重置 · S 跳过</div>
+</div>
+
+<script>
+(function() {
+  // ── Config ──────────────────────────────────────────────
+  const FOCUS_MINUTES      = 25;
+  const SHORT_BREAK_MINUTES = 5;
+  const LONG_BREAK_MINUTES  = 15;
+  const SESSIONS_BEFORE_LONG = 4;
+  const CIRCUMFERENCE = 2 * Math.PI * 92; // r=92
+
+  // ── DOM refs ───────────────────────────────────────────
+  const app       = document.getElementById('app');
+  const ring      = document.getElementById('ring');
+  const timeEl    = document.getElementById('time');
+  const labelEl   = document.getElementById('label');
+  const btnMain   = document.getElementById('btnMain');
+  const btnSkip   = document.getElementById('btnSkip');
+  const btnReset  = document.getElementById('btnReset');
+  const dots      = document.querySelectorAll('#sessionDots .dot');
+  const notifBanner = document.getElementById('notifBanner');
+
+  // ── State ──────────────────────────────────────────────
+  const STATE_KEY = 'pomodoro_state_v2';
+  let state = {
+    phase: 'focus',        // 'focus' | 'shortBreak' | 'longBreak'
+    running: false,
+    endTimestamp: null,    // Date.now() + remaining_ms when running
+    remainingMs: FOCUS_MINUTES * 60 * 1000,
+    completedSessions: 0,  // focus sessions completed in this cycle (0-3)
+    totalPomodoros: 0,     // lifetime counter
+  };
+
+  // ── Persistence ────────────────────────────────────────
+  function saveState() {
+    const toSave = { ...state };
+    // Always save remainingMs for resume; null out endTimestamp if not running
+    if (state.running && state.endTimestamp) {
+      toSave.remainingMs = Math.max(0, state.endTimestamp - Date.now());
+    }
+    // Don't persist endTimestamp — we recalculate on load
+    toSave.endTimestamp = null;
+    toSave.running = false; // always resume as paused
+    localStorage.setItem(STATE_KEY, JSON.stringify(toSave));
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STATE_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      state.phase             = saved.phase || 'focus';
+      state.remainingMs       = saved.remainingMs != null ? saved.remainingMs : FOCUS_MINUTES * 60 * 1000;
+      state.completedSessions = saved.completedSessions || 0;
+      state.totalPomodoros    = saved.totalPomodoros || 0;
+      state.running           = false;
+      state.endTimestamp      = null;
+    } catch (e) { /* ignore corrupt state */ }
+  }
+
+  // ── Timer helpers ──────────────────────────────────────
+  let intervalId = null;
+
+  function getDuration(phase) {
+    switch (phase) {
+      case 'focus':      return FOCUS_MINUTES * 60 * 1000;
+      case 'shortBreak': return SHORT_BREAK_MINUTES * 60 * 1000;
+      case 'longBreak':  return LONG_BREAK_MINUTES * 60 * 1000;
+    }
+  }
+
+  function getRemainingMs() {
+    if (state.running && state.endTimestamp) {
+      return Math.max(0, state.endTimestamp - Date.now());
+    }
+    return state.remainingMs;
+  }
+
+  function formatTime(ms) {
+    const totalSec = Math.ceil(ms / 1000);
+    const min = Math.floor(totalSec / 60);
+    const sec = totalSec % 60;
+    return `${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+  }
+
+  // ── Visual update ──────────────────────────────────────
+  function updateDisplay() {
+    const remaining = getRemainingMs();
+    const duration  = getDuration(state.phase);
+    const fraction  = Math.min(1, Math.max(0, remaining / duration));
+    const offset    = CIRCUMFERENCE * (1 - fraction);
+
+    ring.style.strokeDasharray  = CIRCUMFERENCE;
+    ring.style.strokeDashoffset = offset;
+    timeEl.textContent = formatTime(remaining);
+
+    if (!state.running) {
+      timeEl.classList.add('paused');
+    } else {
+      timeEl.classList.remove('paused');
+    }
+  }
+
+  function updateTheme() {
+    // Remove all mode classes
+    ring.classList.remove('break', 'long-break');
+    labelEl.classList.remove('break', 'long-break');
+    btnMain.classList.remove('break', 'long-break');
+    app.classList.remove('focus-mode', 'break-mode', 'long-break-mode');
+
+    if (state.phase === 'focus') {
+      labelEl.textContent = '专注';
+      app.classList.add('focus-mode');
+    } else if (state.phase === 'shortBreak') {
+      ring.classList.add('break');
+      labelEl.classList.add('break');
+      btnMain.classList.add('break');
+      labelEl.textContent = '短休息';
+      app.classList.add('break-mode');
+    } else if (state.phase === 'longBreak') {
+      ring.classList.add('long-break');
+      labelEl.classList.add('long-break');
+      btnMain.classList.add('long-break');
+      labelEl.textContent = '长休息';
+      app.classList.add('long-break-mode');
+    }
+
+    btnMain.textContent = state.running ? '暂停' : '开始';
+  }
+
+  function updateDots() {
+    dots.forEach((dot, i) => {
+      if (i < state.completedSessions) {
+        dot.classList.add('completed');
+      } else {
+        dot.classList.remove('completed');
+      }
+    });
+  }
+
+  function fullRender() {
+    updateDisplay();
+    updateTheme();
+    updateDots();
+    // Reset ring transition for instant update on load, then restore
+    ring.style.transition = 'stroke 0.4s ease, stroke-dashoffset 0s linear';
+    updateDisplay();
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        ring.style.transition = 'stroke 0.4s ease, stroke-dashoffset 0.95s linear';
+      });
+    });
+  }
+
+  // ── Audio (Web Audio API chime) ────────────────────────
+  function playChime() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const notes = [523.25, 659.25, 783.99]; // C5, E5, G5
+      notes.forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.3, ctx.currentTime + i * 0.15);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.15 + 0.6);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + i * 0.15);
+        osc.stop(ctx.currentTime + i * 0.15 + 0.6);
+      });
+    } catch (e) { /* audio not available */ }
+  }
+
+  function playAlarm() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      // More urgent alarm for session end
+      [440, 554.37, 659.25, 880].forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.25, ctx.currentTime + i * 0.2);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.2 + 0.8);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + i * 0.2);
+        osc.stop(ctx.currentTime + i * 0.2 + 0.8);
+      });
+    } catch (e) { /* audio not available */ }
+  }
+
+  // ── Notifications ──────────────────────────────────────
+  function requestNotif() {
+    if (!('Notification' in window)) return;
+    if (Notification.permission === 'granted') {
+      notifBanner.style.display = 'none';
+      return;
+    }
+    Notification.requestPermission().then(perm => {
+      if (perm === 'granted') notifBanner.style.display = 'none';
+    });
+  }
+
+  function showNotif(title, body) {
+    if (!('Notification' in window)) return;
+    if (Notification.permission === 'granted') {
+      new Notification(title, { body, icon: '🍅', silent: true });
+    }
+  }
+
+  // ── Session logic ──────────────────────────────────────
+  function completeSession(skipped = false) {
+    if (state.phase === 'focus') {
+      if (!skipped) {
+        state.completedSessions++;
+        state.totalPomodoros++;
+      }
+      if (state.completedSessions >= SESSIONS_BEFORE_LONG) {
+        state.phase = 'longBreak';
+        state.completedSessions = 0;
+        showNotif('🍅 番茄钟完成！', '完成4个番茄，该长休息了～');
+      } else {
+        state.phase = 'shortBreak';
+        if (!skipped) showNotif('✅ 专注完成！', '休息一下吧～');
+      }
+      if (!skipped) playAlarm();
+    } else {
+      state.phase = 'focus';
+      if (!skipped) {
+        showNotif('🔔 休息结束', '开始新的番茄钟吧！');
+        playChime();
+      }
+    }
+
+    state.remainingMs  = getDuration(state.phase);
+    state.running      = false;
+    state.endTimestamp = null;
+    saveState();
+    fullRender();
+  }
+
+  // ── Tick ───────────────────────────────────────────────
+  function tick() {
+    if (!state.running) return;
+    const remaining = getRemainingMs();
+    state.remainingMs = remaining;
+    updateDisplay();
+
+    if (remaining <= 0) {
+      stopTimer();
+      completeSession();
+    }
+  }
+
+  function startTimer() {
+    if (state.running) return;
+    state.endTimestamp = Date.now() + state.remainingMs;
+    state.running = true;
+    saveState();
+    updateTheme();
+    timeEl.classList.remove('paused');
+    if (intervalId) clearInterval(intervalId);
+    intervalId = setInterval(tick, 200); // tick faster for smooth display
+  }
+
+  function stopTimer() {
+    state.running = false;
+    state.remainingMs = getRemainingMs();
+    state.endTimestamp = null;
+    if (intervalId) { clearInterval(intervalId); intervalId = null; }
+    saveState();
+    updateTheme();
+    updateDisplay();
+  }
+
+  function resetTimer() {
+    stopTimer();
+    state.remainingMs = getDuration(state.phase);
+    saveState();
+    fullRender();
+  }
+
+  function skipSession() {
+    stopTimer();
+    completeSession(true);
+  }
+
+  // ── Event handlers ─────────────────────────────────────
+  btnMain.addEventListener('click', () => {
+    if (state.running) { stopTimer(); }
+    else               { startTimer(); }
+  });
+
+  btnReset.addEventListener('click', resetTimer);
+  btnSkip.addEventListener('click', skipSession);
+
+  // Keyboard shortcuts
+  document.addEventListener('keydown', (e) => {
+    // Don't trigger when typing in inputs
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+
+    switch (e.code) {
+      case 'Space':
+        e.preventDefault();
+        if (state.running) { stopTimer(); }
+        else               { startTimer(); }
+        break;
+      case 'KeyR':
+        e.preventDefault();
+        resetTimer();
+        break;
+      case 'KeyS':
+        e.preventDefault();
+        skipSession();
+        break;
+    }
+  });
+
+  // Visibility change — correct drift when tab refocuses
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    if (state.running) {
+      // Recalculate remaining from endTimestamp
+      const remaining = getRemainingMs();
+      state.remainingMs = remaining;
+      if (remaining <= 0) {
+        stopTimer();
+        completeSession();
+      }
+      updateDisplay();
+    }
+  });
+
+  // ── Init ───────────────────────────────────────────────
+  function init() {
+    loadState();
+    // Clamp remainingMs to current phase duration
+    const duration = getDuration(state.phase);
+    if (state.remainingMs > duration) state.remainingMs = duration;
+    if (state.remainingMs < 0) state.remainingMs = 0;
+
+    // Set up ring
+    ring.style.strokeDasharray  = CIRCUMFERENCE;
+    ring.style.strokeDashoffset = '0';
+    ring.style.transition = 'stroke 0.4s ease, stroke-dashoffset 0.95s linear';
+
+    fullRender();
+
+    // Notification banner click handler
+    notifBanner.addEventListener('click', requestNotif);
+
+    // Show notification banner if not granted/denied
+    if ('Notification' in window && Notification.permission === 'default') {
+      notifBanner.style.display = 'block';
+    }
+  }
+
+  init();
+})();
+</script>
+
+</body>
+</html>
